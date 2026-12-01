@@ -1,6 +1,7 @@
 {
-  "dart.defaultFlutterDevice": "edge",
+  "dart.defaultFlutterDevice": "chrome",
   "dart.flutterSelectDeviceWhenConnected": false,
   "dart.runPubGetOnPubspecChanges": "always",
-  "security.workspace.trust.enabled": false
+  "security.workspace.trust.enabled": false,
+  "FSharp.suggestGitignore": false
 }
