@@ -89,7 +89,7 @@ void main() {
     expect(find.text('2 x The Odyssey'), findsOneWidget);
   });
 
-  testWidgets('MovieBasket lists stored booking items', (
+  testWidgets('MovieBasket lists each item with its unit and line price', (
     WidgetTester tester,
   ) async {
     await tester.runAsync(() async {
@@ -97,7 +97,7 @@ void main() {
         const Booking(
           bookingNumber: 5,
           summary: '2 x The Odyssey',
-          total: 23.50,
+          total: 35.50,
           date: '01/12/2026 10:00',
           items: <BookingItem>[
             BookingItem(
@@ -106,6 +106,13 @@ void main() {
               quantity: 2,
               unitPrice: 11,
               lineTotal: 22,
+            ),
+            BookingItem(
+              movieTitle: 'Dune: Part Two',
+              screeningTime: 'Friday 9 Oct 2026 18:00',
+              quantity: 1,
+              unitPrice: 12,
+              lineTotal: 12,
             ),
           ],
         ),
@@ -119,6 +126,13 @@ void main() {
       find.text(
         '2 x THE ODYSSEY at Thursday 8 Oct 2026 12:40 '
         '- £11.00 each: £22.00',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        '1 x DUNE: PART TWO at Friday 9 Oct 2026 18:00 '
+        '- £12.00 each: £12.00',
       ),
       findsOneWidget,
     );
