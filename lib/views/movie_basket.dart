@@ -211,6 +211,7 @@ class _MovieBasketState extends State<MovieBasket> {
                   width: 55,
                   height: 55,
                   child: IconButton(
+                    key: ObjectKey(item),
                     tooltip: 'Remove ${item.movie.title} from order',
                     onPressed: _isCheckingOut
                         ? null

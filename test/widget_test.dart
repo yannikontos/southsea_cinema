@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:southsea_cinema/database/cinema_db.dart';
 import 'package:southsea_cinema/main.dart';
 import 'package:southsea_cinema/repositories/cart_repository.dart';
 import 'package:southsea_cinema/widgets/movie_card.dart';
 import 'package:southsea_cinema/widgets/primary_btn.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Future<void> pumpAppAndWaitForMovies(WidgetTester tester) async {
   await tester.pumpWidget(const SouthseaCinemaApp());
@@ -15,9 +17,36 @@ Future<void> pumpAppAndWaitForMovies(WidgetTester tester) async {
   expect(find.byType(MovieCard), findsWidgets);
 }
 
+Future<void> _pumpDatabaseWork(WidgetTester tester) async {
+  for (int attempt = 0; attempt < 10; attempt++) {
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  setUp(() {
+  final CinemaDatabase cinemaDatabase = CinemaDatabase.instance;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() async {
+    final Database database = await openDatabase(
+      inMemoryDatabasePath,
+      version: 1,
+      onCreate: cinemaDatabase.createTables,
+    );
+    cinemaDatabase.setDatabase(database);
     CartRepository.instance.clear();
+  });
+
+  tearDown(() async {
+    await cinemaDatabase.close();
   });
 
   testWidgets('initial home screen shows movies and booking buttons', (
@@ -100,7 +129,7 @@ void main() {
       await tester.tap(find.byTooltip('Open navigation menu'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('My Basket'));
-      await tester.pumpAndSettle();
+      await _pumpDatabaseWork(tester);
 
       expect(find.text('MY ORDER'), findsOneWidget);
       expect(find.text('1 Tickets'), findsNWidgets(2));
@@ -110,10 +139,10 @@ void main() {
 
       await tester.ensureVisible(find.text('BUY TICKETS'));
       await tester.tap(find.text('BUY TICKETS'));
-      await tester.pumpAndSettle();
+      await _pumpDatabaseWork(tester);
 
       expect(CartRepository.instance.getItems(), isEmpty);
-      expect(find.text('Your order has been confirmed.'), findsOneWidget);
+      expect(find.text('Booking #0 saved and confirmed.'), findsOneWidget);
     },
   );
 }

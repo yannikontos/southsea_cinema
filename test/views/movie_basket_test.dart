@@ -113,6 +113,55 @@ void main() {
     },
   );
 
+  testWidgets('MovieBasket removes the selected middle film', (
+    WidgetTester tester,
+  ) async {
+    const Movie middleMovie = Movie(
+      id: 'dunePartTwo',
+      title: 'Dune: Part Two',
+      ageRating: '12',
+      description: 'A test movie.',
+      ticketPrice: 12,
+      imagePath: '#',
+      screeningTime: ['Friday 9 Oct 2026 18:00'],
+    );
+    const Movie lastMovie = Movie(
+      id: 'scream',
+      title: 'Scream',
+      ageRating: '18',
+      description: 'A test movie.',
+      ticketPrice: 10,
+      imagePath: '#',
+      screeningTime: ['Saturday 10 Oct 2026 20:00'],
+    );
+    final CartItem firstItem = CartItem(movie: testMovie, quantity: 1);
+    final CartItem middleItem = CartItem(movie: middleMovie, quantity: 1);
+    final CartItem lastItem = CartItem(movie: lastMovie, quantity: 1);
+    CartRepository.instance
+      ..addItem(firstItem)
+      ..addItem(middleItem)
+      ..addItem(lastItem);
+
+    await _pumpBasketAndWaitForBookings(tester);
+
+    expect(find.text('THE ODYSSEY'), findsOneWidget);
+    expect(find.text('DUNE: PART TWO'), findsOneWidget);
+    expect(find.text('SCREAM'), findsOneWidget);
+
+    final Key middleDeleteButtonKey = ObjectKey(middleItem);
+    await tester.ensureVisible(find.byKey(middleDeleteButtonKey));
+    await tester.tap(find.byKey(middleDeleteButtonKey));
+    await tester.pump();
+
+    expect(
+      CartRepository.instance.getItems().map((CartItem item) => item.movie.id),
+      <String>[testMovie.id, lastMovie.id],
+    );
+    expect(find.text('THE ODYSSEY'), findsOneWidget);
+    expect(find.text('DUNE: PART TWO'), findsNothing);
+    expect(find.text('SCREAM'), findsOneWidget);
+  });
+
   testWidgets(
     'MovieBasket saves a numbered booking before clearing the basket',
     (WidgetTester tester) async {
