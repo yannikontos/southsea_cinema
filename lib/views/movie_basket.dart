@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:southsea_cinema/constants.dart';
+import 'package:southsea_cinema/database/cinema_db.dart';
+import 'package:southsea_cinema/models/booking.dart';
 import 'package:southsea_cinema/models/cart_item.dart';
 import 'package:southsea_cinema/repositories/cart_repository.dart';
 import 'package:southsea_cinema/widgets/nav_drawer.dart';
@@ -14,8 +16,111 @@ class MovieBasket extends StatefulWidget {
 
 class _MovieBasketState extends State<MovieBasket> {
   String _confirmationMessage = '';
+  List<Booking> _bookings = [];
+  bool _isLoadingBookings = true;
+  bool _isCheckingOut = false;
+  String _bookingErrorMessage = '';
 
   String _formatCurrency(double amount) => '£${amount.toStringAsFixed(2)}';
+
+  String _buildSummary(List<CartItem> items) {
+    final List<String> parts = [];
+    for (final CartItem item in items) {
+      final String screeningTime = item.screeningTime ??
+          (item.movie.screeningTime.isNotEmpty
+              ? item.movie.screeningTime.first
+              : '');
+      final String screeningDetails =
+          screeningTime.isEmpty ? '' : ' ($screeningTime)';
+      parts.add(
+        '${item.quantity} x ${item.movie.title}$screeningDetails',
+      );
+    }
+    return parts.join(', ');
+  }
+
+  String _formatDate(DateTime dateTime) {
+    final String day = dateTime.day.toString().padLeft(2, '0');
+    final String month = dateTime.month.toString().padLeft(2, '0');
+    final String hour = dateTime.hour.toString().padLeft(2, '0');
+    final String minute = dateTime.minute.toString().padLeft(2, '0');
+    return '$day/$month/${dateTime.year} $hour:$minute';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBookings();
+  }
+
+  Future<void> _loadBookings() async {
+    try {
+      final List<Booking> bookings =
+          await CinemaDatabase.instance.getAllBookings();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _bookings = bookings;
+        _isLoadingBookings = false;
+        _bookingErrorMessage = '';
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isLoadingBookings = false;
+        _bookingErrorMessage = 'Could not load bookings: $error';
+      });
+    }
+  }
+
+  Future<void> _checkout(
+    CartRepository cart,
+    List<CartItem> items,
+  ) async {
+    if (_isCheckingOut || items.isEmpty) {
+      return;
+    }
+
+    final String summary = _buildSummary(items);
+    final double total = cart.getTotalDue();
+    final String date = _formatDate(DateTime.now());
+    setState(() {
+      _isCheckingOut = true;
+      _confirmationMessage = '';
+    });
+
+    try {
+      final CinemaDatabase database = CinemaDatabase.instance;
+      final int bookingNumber = await database.getNextBookingNumber();
+      final Booking booking = Booking(
+        bookingNumber: bookingNumber,
+        summary: summary,
+        total: total,
+        date: date,
+      );
+      await database.insertBooking(booking);
+      cart.clear();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _confirmationMessage = 'Booking #$bookingNumber saved and confirmed.';
+        _isCheckingOut = false;
+      });
+      await _loadBookings();
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _confirmationMessage = 'Could not save your booking: $error';
+        _isCheckingOut = false;
+      });
+    }
+  }
 
   Widget _buildEmptyState() {
     return const Center(
@@ -107,11 +212,13 @@ class _MovieBasketState extends State<MovieBasket> {
                   height: 55,
                   child: IconButton(
                     tooltip: 'Remove ${item.movie.title} from order',
-                    onPressed: () {
-                      setState(() {
-                        cart.removeItem(index);
-                      });
-                    },
+                    onPressed: _isCheckingOut
+                        ? null
+                        : () {
+                            setState(() {
+                              cart.removeItem(index);
+                            });
+                          },
                     style: IconButton.styleFrom(
                       backgroundColor: cinemaBrandLight,
                       foregroundColor: cinemaFontWhite,
@@ -195,18 +302,97 @@ class _MovieBasketState extends State<MovieBasket> {
               child: Align(
                 alignment: Alignment.centerRight,
                 child: PrimaryBtn(
-                  label: 'BUY TICKETS',
+                  label: _isCheckingOut ? 'SAVING...' : 'BUY TICKETS',
                   onPressed: () {
-                    setState(() {
-                      cart.clear();
-                      _confirmationMessage = 'Your order has been confirmed.';
-                    });
+                    _checkout(cart, items);
                   },
                 ),
               ),
             ),
           ],
         ),
+        if (_confirmationMessage.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(
+            _confirmationMessage,
+            style: const TextStyle(
+              color: cinemaFontWhite,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildBookingCard(Booking booking) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
+      color: cinemaSurface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Booking #${booking.bookingNumber}',
+                style: cinemaHeaderStyle,
+              ),
+              Text(
+                _formatCurrency(booking.total),
+                style: const TextStyle(color: cinemaFontWhite),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            booking.summary,
+            style: const TextStyle(color: cinemaFontWhite),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            booking.date,
+            style: const TextStyle(color: cinemaFontMuted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBookingsSection() {
+    final Widget content;
+    if (_isLoadingBookings) {
+      content = const Center(child: CircularProgressIndicator());
+    } else if (_bookingErrorMessage.isNotEmpty) {
+      content = Text(
+        _bookingErrorMessage,
+        style: const TextStyle(color: cinemaFontWhite),
+      );
+    } else if (_bookings.isEmpty) {
+      content = const Padding(
+        padding: EdgeInsets.symmetric(vertical: 20),
+        child: Center(
+          child: Text(
+            'No bookings yet',
+            style: TextStyle(fontSize: 16, color: cinemaFontMuted),
+          ),
+        ),
+      );
+    } else {
+      content = Column(
+        children: _bookings.map(_buildBookingCard).toList(),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('PAST BOOKINGS', style: cinemaHeaderStyle),
+        const SizedBox(height: 12),
+        content,
       ],
     );
   }
@@ -243,7 +429,14 @@ class _MovieBasketState extends State<MovieBasket> {
       drawer: const NavDrawer(),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-        child: content,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            content,
+            const SizedBox(height: 32),
+            _buildBookingsSection(),
+          ],
+        ),
       ),
     );
   }
