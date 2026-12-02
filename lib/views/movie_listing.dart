@@ -16,7 +16,7 @@ class MovieListing extends StatelessWidget {
     required this.screeningTime,
   });
 
-  Widget _buildMovieDetails() => Column(
+  Widget _buildMovieDetails(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -24,8 +24,8 @@ class MovieListing extends StatelessWidget {
               Flexible(
                 child: Text(
                   movie.title.toUpperCase(),
-                  style: const TextStyle(
-                    color: cinemaBrand,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
                   ),
@@ -34,8 +34,8 @@ class MovieListing extends StatelessWidget {
               const SizedBox(width: 5),
               Text(
                 '(${movie.ageRating})',
-                style: const TextStyle(
-                  color: cinemaFontMuted,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 18,
                 ),
               ),
@@ -44,33 +44,48 @@ class MovieListing extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             movie.description,
-            style: const TextStyle(color: cinemaFontWhite, fontSize: 16),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontSize: 16,
+            ),
           ),
         ],
       );
 
-  Widget _buildScreeningDetails() => Column(
+  Widget _buildScreeningDetails(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Southsea Cinema Room',
-            style: TextStyle(color: cinemaFontWhite, fontSize: 16),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontSize: 16,
+            ),
           ),
           const SizedBox(height: 12),
           Text(
             screeningTime,
-            style: const TextStyle(color: cinemaFontWhite, fontSize: 16),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontSize: 16,
+            ),
           ),
           const SizedBox(height: 25),
-          const Text(
+          Text(
             'Please note that Discounts / Membership Benefits '
             'will be applied once you have selected your tickets',
-            style: TextStyle(color: cinemaFontWhite, fontSize: 16),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontSize: 16,
+            ),
           ),
           const SizedBox(height: 24),
-          const Text(
+          Text(
             'Select Quantities (Up to 5 in total)',
-            style: TextStyle(color: cinemaFontWhite, fontSize: 16),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontSize: 16,
+            ),
           ),
         ],
       );
@@ -93,9 +108,9 @@ class MovieListing extends StatelessWidget {
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: _buildMovieDetails()),
+                      Expanded(child: _buildMovieDetails(context)),
                       const SizedBox(width: 45),
-                      Expanded(child: _buildScreeningDetails()),
+                      Expanded(child: _buildScreeningDetails(context)),
                       const SizedBox(width: 45),
                       Expanded(
                         child: TicketSelection(
@@ -112,15 +127,15 @@ class MovieListing extends StatelessWidget {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(child: _buildMovieDetails()),
+                            Expanded(child: _buildMovieDetails(context)),
                             const SizedBox(width: 45),
-                            Expanded(child: _buildScreeningDetails()),
+                            Expanded(child: _buildScreeningDetails(context)),
                           ],
                         )
                       else if (isSmall) ...[
-                        _buildMovieDetails(),
+                        _buildMovieDetails(context),
                         const SizedBox(height: 25),
-                        _buildScreeningDetails(),
+                        _buildScreeningDetails(context),
                       ],
                       const SizedBox(height: 30),
                       TicketSelection(
@@ -133,7 +148,7 @@ class MovieListing extends StatelessWidget {
             return SingleChildScrollView(
               child: Container(
                 padding: const EdgeInsets.all(15),
-                color: cinemaBackground,
+                color: Theme.of(context).scaffoldBackgroundColor,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -172,10 +187,13 @@ class _TicketSelectionState extends State<TicketSelection> {
     showDialog(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        backgroundColor: cinemaSurface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(
           ticketsChosen ? 'Added to order' : 'No tickets selected',
-          style: const TextStyle(fontSize: 18, color: cinemaFontWhite),
+          style: TextStyle(
+            fontSize: 18,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
         ),
         content: Text(
           ticketsChosen
@@ -196,9 +214,9 @@ class _TicketSelectionState extends State<TicketSelection> {
             child: const Text('OK'),
           ),
         ],
-        contentTextStyle: const TextStyle(
+        contentTextStyle: TextStyle(
           fontSize: 16,
-          color: cinemaFontWhite,
+          color: Theme.of(context).colorScheme.onSurface,
         ),
       ),
     );
@@ -247,7 +265,10 @@ class _TicketSelectionState extends State<TicketSelection> {
               const SizedBox(width: 10),
               Text(
                 'Adult (${widget.movie.formattedPrice})',
-                style: TextStyle(color: cinemaFontWhite, fontSize: 16),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 16,
+                ),
               ),
             ],
           ),

@@ -11,7 +11,12 @@ const String prefPatronNumber = 'user_patron_number';
 const String prefNewsletter = 'user_newsletter';
 
 class AccountSettings extends StatefulWidget {
-  const AccountSettings({super.key});
+  final ValueChanged<ThemeMode>? onThemeModeChanged;
+
+  const AccountSettings({
+    super.key,
+    this.onThemeModeChanged,
+  });
 
   @override
   State<AccountSettings> createState() => _AccountSettingsState();
@@ -22,6 +27,7 @@ class _AccountSettingsState extends State<AccountSettings> {
   late TextEditingController _emailController;
   late TextEditingController _patronNumberController;
   bool _receiveNewsLetter = false;
+  bool _isDarkMode = true;
   String _confirmationMessage = '';
   String _persistenceError = '';
 
@@ -56,6 +62,8 @@ class _AccountSettingsState extends State<AccountSettings> {
             await _preferences.getInt(prefPatronNumber) ?? _initialPatronNumber,
         receiveNewsletter: await _preferences.getBool(prefNewsletter) ?? false,
       );
+      final String? savedThemeMode =
+          await _preferences.getString(prefThemeMode);
 
       if (!mounted) {
         return;
@@ -67,6 +75,7 @@ class _AccountSettingsState extends State<AccountSettings> {
         _emailController.text = settings.email;
         _patronNumberController.text = settings.patronNumber.toString();
         _receiveNewsLetter = settings.receiveNewsletter;
+        _isDarkMode = savedThemeMode != 'light';
         _persistenceError = '';
       });
     } catch (error) {
@@ -95,6 +104,31 @@ class _AccountSettingsState extends State<AccountSettings> {
       _receiveNewsLetter = _savedSettings.receiveNewsletter;
       _confirmationMessage = 'Settings changes cancelled.';
     });
+  }
+
+  Future<void> _setDarkMode(bool isDarkMode) async {
+    final ThemeMode themeMode = isDarkMode ? ThemeMode.dark : ThemeMode.light;
+    try {
+      await _preferences.setString(
+        prefThemeMode,
+        isDarkMode ? 'dark' : 'light',
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isDarkMode = isDarkMode;
+        _persistenceError = '';
+      });
+      widget.onThemeModeChanged?.call(themeMode);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _persistenceError = 'Could not save theme preference: $error';
+      });
+    }
   }
 
   Future<void> _saveSettings() async {
@@ -142,6 +176,10 @@ class _AccountSettingsState extends State<AccountSettings> {
 
   @override
   Widget build(BuildContext context) {
+    final Color textColor = Theme.of(context).colorScheme.onSurface;
+    final Color mutedTextColor = Theme.of(context).colorScheme.onSurfaceVariant;
+    final Color surfaceColor = Theme.of(context).colorScheme.surface;
+
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
@@ -153,10 +191,10 @@ class _AccountSettingsState extends State<AccountSettings> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'My Settings',
               style: TextStyle(
-                color: cinemaFontWhite,
+                color: textColor,
                 fontSize: 25,
                 fontWeight: FontWeight.bold,
               ),
@@ -169,14 +207,13 @@ class _AccountSettingsState extends State<AccountSettings> {
               controller: _addressController,
               maxLines: 4,
               style: const TextStyle(
-                color: cinemaFontWhite,
                 fontSize: 20,
               ),
-              decoration: _settingsInputDecoration().copyWith(
+              decoration: _settingsInputDecoration(context).copyWith(
                 suffixIcon: IconButton(
                   tooltip: 'Clear address',
                   onPressed: () => _addressController.clear(),
-                  icon: const Icon(Icons.close, color: cinemaFontMuted),
+                  icon: Icon(Icons.close, color: mutedTextColor),
                 ),
               ),
             ),
@@ -187,11 +224,8 @@ class _AccountSettingsState extends State<AccountSettings> {
                 key: const Key('emailField'),
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
-                style: const TextStyle(
-                  color: cinemaFontWhite,
-                  fontSize: 20,
-                ),
-                decoration: _settingsInputDecoration()),
+                style: const TextStyle(fontSize: 20),
+                decoration: _settingsInputDecoration(context)),
             const SizedBox(height: 24),
             _SettingsFieldLabel(label: 'Patron Number'),
             const SizedBox(height: 8),
@@ -199,22 +233,19 @@ class _AccountSettingsState extends State<AccountSettings> {
               key: const Key('patronNumberField'),
               controller: _patronNumberController,
               keyboardType: TextInputType.number,
-              style: const TextStyle(
-                color: cinemaFontWhite,
-                fontSize: 20,
-              ),
-              decoration: _settingsInputDecoration(),
+              style: const TextStyle(fontSize: 20),
+              decoration: _settingsInputDecoration(context),
             ),
             const SizedBox(height: 24),
             const _SettingsFieldLabel(label: 'Preferences'),
             const SizedBox(height: 12),
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Receive news by email',
                     style: TextStyle(
-                      color: cinemaFontWhite,
+                      color: textColor,
                       fontSize: 18,
                     ),
                   ),
@@ -231,6 +262,23 @@ class _AccountSettingsState extends State<AccountSettings> {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Dark mode',
+                    style: TextStyle(color: textColor, fontSize: 18),
+                  ),
+                ),
+                Switch(
+                  key: const Key('themeModeSwitch'),
+                  value: _isDarkMode,
+                  activeTrackColor: cinemaBrand,
+                  onChanged: _setDarkMode,
+                ),
+              ],
+            ),
             const SizedBox(height: 24),
             Row(
               children: [
@@ -239,8 +287,8 @@ class _AccountSettingsState extends State<AccountSettings> {
                     height: 48,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: cinemaSurface,
-                        foregroundColor: cinemaFontWhite,
+                        backgroundColor: surfaceColor,
+                        foregroundColor: textColor,
                         shape: const RoundedRectangleBorder(
                           borderRadius: BorderRadius.zero,
                         ),
@@ -271,10 +319,7 @@ class _AccountSettingsState extends State<AccountSettings> {
               Text(
                 key: const Key('confirmationMessage'),
                 _confirmationMessage,
-                style: const TextStyle(
-                  color: cinemaFontWhite,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
               ),
             ],
             if (_persistenceError.isNotEmpty) ...[
@@ -291,17 +336,18 @@ class _AccountSettingsState extends State<AccountSettings> {
     );
   }
 
-  InputDecoration _settingsInputDecoration() {
-    return const InputDecoration(
+  InputDecoration _settingsInputDecoration(BuildContext context) {
+    final Color mutedTextColor = Theme.of(context).colorScheme.onSurfaceVariant;
+    return InputDecoration(
       filled: true,
-      fillColor: cinemaSurface,
+      fillColor: Theme.of(context).colorScheme.surface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.zero,
-        borderSide: BorderSide(color: cinemaFontMuted, width: 1),
+        borderSide: BorderSide(color: mutedTextColor, width: 1),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.zero,
-        borderSide: BorderSide(color: cinemaFontMuted, width: 1),
+        borderSide: BorderSide(color: mutedTextColor, width: 1),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.zero,
@@ -321,8 +367,8 @@ class _SettingsFieldLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       label,
-      style: const TextStyle(
-        color: cinemaFontMuted,
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
         fontSize: 18,
         fontWeight: FontWeight.bold,
       ),
