@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:southsea_cinema/constants.dart';
 import 'package:southsea_cinema/database/cinema_db.dart';
-import 'package:southsea_cinema/main.dart';
+import 'package:southsea_cinema/main.dart' as cinema_app;
 import 'package:southsea_cinema/repositories/cart_repository.dart';
+import 'package:southsea_cinema/views/home_view.dart';
 import 'package:southsea_cinema/widgets/movie_card.dart';
 import 'package:southsea_cinema/widgets/primary_btn.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Future<void> pumpAppAndWaitForMovies(WidgetTester tester) async {
-  await tester.pumpWidget(const SouthseaCinemaApp());
+  await tester.pumpWidget(const cinema_app.SouthseaCinemaApp());
   for (var attempt = 0;
       attempt < 20 && find.byType(MovieCard).evaluate().isEmpty;
       attempt++) {
@@ -36,9 +43,14 @@ void main() {
   });
 
   setUp(() async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
     final Database database = await openDatabase(
       inMemoryDatabasePath,
-      version: 1,
+      version: 2,
+      onConfigure: (Database db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
       onCreate: cinemaDatabase.createTables,
     );
     cinemaDatabase.setDatabase(database);
@@ -49,6 +61,14 @@ void main() {
     await cinemaDatabase.close();
   });
 
+  testWidgets('shows a loading indicator while home movies load', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: HomeView()));
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
   testWidgets('initial home screen shows movies and booking buttons', (
     WidgetTester tester,
   ) async {
@@ -56,11 +76,100 @@ void main() {
 
     expect(find.text('Southsea Cinema'), findsOneWidget);
     expect(find.text('THE ODYSSEY'), findsOneWidget);
+    final Text movieTitle = tester.widget<Text>(find.text('THE ODYSSEY'));
+    expect(
+      movieTitle.style?.color,
+      Theme.of(tester.element(find.text('THE ODYSSEY'))).colorScheme.onSurface,
+    );
     expect(find.text('DUNE: PART TWO'), findsOneWidget);
     expect(find.text('BOOK NOW'), findsNWidgets(2));
 
     await tester.scrollUntilVisible(find.text('SCREAM'), 200);
     expect(find.text('SCREAM'), findsOneWidget);
+  });
+
+  testWidgets('main shows the unsupported platform message outside Android', (
+    WidgetTester tester,
+  ) async {
+    try {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      expect(cinema_app.isSupportedPlatform(), isTrue);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(cinema_app.isSupportedPlatform(), isFalse);
+      cinema_app.main();
+      await tester.pump();
+
+      expect(
+        find.textContaining('set up to run on Android only'),
+        findsOneWidget,
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('shows a dismissible warning for an invalid saved theme', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData(<String, Object>{
+      prefThemeMode: 42,
+    });
+
+    await pumpAppAndWaitForMovies(tester);
+    await tester.pump();
+
+    expect(
+      find.textContaining('Could not load theme preference:'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('DISMISS'));
+    await tester.pump();
+    expect(
+        find.textContaining('Could not load theme preference:'), findsNothing);
+  });
+
+  testWidgets('saved light mode applies and can be changed back to dark', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData(<String, Object>{
+      prefThemeMode: 'light',
+    });
+
+    await pumpAppAndWaitForMovies(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.light,
+    );
+    final Text movieTitle = tester.widget<Text>(find.text('THE ODYSSEY'));
+    expect(
+      movieTitle.style?.color,
+      Theme.of(tester.element(find.text('THE ODYSSEY'))).colorScheme.onSurface,
+    );
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('My Settings'));
+    await tester.pumpAndSettle();
+
+    final Finder themeModeSwitch = find.byKey(const Key('themeModeSwitch'));
+    expect(tester.widget<Switch>(themeModeSwitch).value, isFalse);
+    await tester.ensureVisible(themeModeSwitch);
+    await tester.tap(themeModeSwitch);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
+    expect(
+      await SharedPreferencesAsync().getString(prefThemeMode),
+      'dark',
+    );
   });
 
   testWidgets('booking a movie opens the listing and confirms its order', (
