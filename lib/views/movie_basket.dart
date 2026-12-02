@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:southsea_cinema/constants.dart';
 import 'package:southsea_cinema/database/cinema_db.dart';
 import 'package:southsea_cinema/models/booking.dart';
+import 'package:southsea_cinema/models/booking_item.dart';
 import 'package:southsea_cinema/models/cart_item.dart';
 import 'package:southsea_cinema/repositories/cart_repository.dart';
 import 'package:southsea_cinema/widgets/nav_drawer.dart';
@@ -100,6 +101,19 @@ class _MovieBasketState extends State<MovieBasket> {
         summary: summary,
         total: total,
         date: date,
+        items: items.map((CartItem item) {
+          final String screeningTime = item.screeningTime ??
+              (item.movie.screeningTime.isNotEmpty
+                  ? item.movie.screeningTime.first
+                  : '');
+          return BookingItem(
+            movieTitle: item.movie.title,
+            screeningTime: screeningTime,
+            quantity: item.quantity,
+            unitPrice: item.movie.ticketPrice,
+            lineTotal: item.itemTotal,
+          );
+        }).toList(),
       );
       await database.insertBooking(booking);
       cart.clear();
@@ -122,21 +136,25 @@ class _MovieBasketState extends State<MovieBasket> {
     }
   }
 
-  Widget _buildEmptyState() {
-    return const Center(
+  Widget _buildEmptyState(BuildContext context) {
+    return Center(
       child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 32),
+        padding: const EdgeInsets.symmetric(vertical: 32),
         child: Text(
           'Your basket is empty',
-          style: TextStyle(fontSize: 16, color: cinemaFontMuted),
+          style: TextStyle(
+            fontSize: 16,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     );
   }
 
   Widget _buildBasket(CartRepository cart, List<CartItem> items) {
-    const itemStyle = TextStyle(
-      color: cinemaFontWhite,
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final TextStyle itemStyle = TextStyle(
+      color: colorScheme.onSurface,
       fontSize: 16,
     );
 
@@ -177,8 +195,8 @@ class _MovieBasketState extends State<MovieBasket> {
                   flex: 1,
                   child: Text(
                     '${item.quantity} Tickets',
-                    style: const TextStyle(
-                      color: cinemaBrandLight,
+                    style: TextStyle(
+                      color: colorScheme.primary,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -194,7 +212,7 @@ class _MovieBasketState extends State<MovieBasket> {
                       Text(item.movie.title.toUpperCase(), style: itemStyle),
                       if (screeningTime.isNotEmpty)
                         Text(screeningTime, style: itemStyle),
-                      const Text('Southsea Cinema Room', style: itemStyle),
+                      Text('Southsea Cinema Room', style: itemStyle),
                     ],
                   ),
                 ),
@@ -221,8 +239,8 @@ class _MovieBasketState extends State<MovieBasket> {
                             });
                           },
                     style: IconButton.styleFrom(
-                      backgroundColor: cinemaBrandLight,
-                      foregroundColor: cinemaFontWhite,
+                      backgroundColor: colorScheme.primary,
+                      foregroundColor: colorScheme.onPrimary,
                       shape: const RoundedRectangleBorder(
                         borderRadius: BorderRadius.zero,
                       ),
@@ -238,7 +256,7 @@ class _MovieBasketState extends State<MovieBasket> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('Service Charge', style: itemStyle),
+            Text('Service Charge', style: itemStyle),
             Text(_formatCurrency(cart.getDeliveryFee()), style: itemStyle),
           ],
         ),
@@ -246,18 +264,18 @@ class _MovieBasketState extends State<MovieBasket> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
+            Text(
               'Total Due',
               style: TextStyle(
-                color: cinemaFontWhite,
+                color: colorScheme.onSurface,
                 fontSize: 21,
                 fontWeight: FontWeight.bold,
               ),
             ),
             Text(
               _formatCurrency(cart.getTotalDue()),
-              style: const TextStyle(
-                color: cinemaFontWhite,
+              style: TextStyle(
+                color: colorScheme.onSurface,
                 fontSize: 21,
                 fontWeight: FontWeight.bold,
               ),
@@ -277,15 +295,13 @@ class _MovieBasketState extends State<MovieBasket> {
                     showDialog<void>(
                       context: context,
                       builder: (BuildContext context) => AlertDialog(
-                        backgroundColor: cinemaSurface,
+                        backgroundColor: Theme.of(context).colorScheme.surface,
                         title: const Text(
                           'Order updated',
-                          style: TextStyle(color: cinemaFontWhite),
                         ),
                         content: Text(
                           'Your order total is '
                           '${_formatCurrency(cart.getTotalDue())}.',
-                          style: const TextStyle(color: cinemaFontWhite),
                         ),
                         actions: [
                           TextButton(
@@ -316,8 +332,8 @@ class _MovieBasketState extends State<MovieBasket> {
           const SizedBox(height: 12),
           Text(
             _confirmationMessage,
-            style: const TextStyle(
-              color: cinemaFontWhite,
+            style: TextStyle(
+              color: colorScheme.onSurface,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -326,12 +342,37 @@ class _MovieBasketState extends State<MovieBasket> {
     );
   }
 
-  Widget _buildBookingCard(Booking booking) {
+  Widget _buildBookingCard(BuildContext context, Booking booking) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final List<Widget> itemLines;
+    if (booking.items.isEmpty) {
+      itemLines = <Widget>[
+        Text(
+          booking.summary,
+          style: TextStyle(color: colorScheme.onSurface),
+        ),
+      ];
+    } else {
+      itemLines = booking.items.map((BookingItem item) {
+        final String screeningDetails =
+            item.screeningTime.isEmpty ? '' : ' at ${item.screeningTime}';
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            '${item.quantity} x ${item.movieTitle.toUpperCase()}'
+            '$screeningDetails - ${_formatCurrency(item.unitPrice)} each: '
+            '${_formatCurrency(item.lineTotal)}',
+            style: TextStyle(color: colorScheme.onSurface),
+          ),
+        );
+      }).toList();
+    }
+
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(16),
-      color: cinemaSurface,
+      color: colorScheme.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -344,47 +385,49 @@ class _MovieBasketState extends State<MovieBasket> {
               ),
               Text(
                 _formatCurrency(booking.total),
-                style: const TextStyle(color: cinemaFontWhite),
+                style: TextStyle(color: colorScheme.onSurface),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            booking.summary,
-            style: const TextStyle(color: cinemaFontWhite),
-          ),
+          ...itemLines,
           const SizedBox(height: 6),
           Text(
             booking.date,
-            style: const TextStyle(color: cinemaFontMuted),
+            style: TextStyle(color: colorScheme.onSurfaceVariant),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildBookingsSection() {
+  Widget _buildBookingsSection(BuildContext context) {
     final Widget content;
     if (_isLoadingBookings) {
       content = const Center(child: CircularProgressIndicator());
     } else if (_bookingErrorMessage.isNotEmpty) {
       content = Text(
         _bookingErrorMessage,
-        style: const TextStyle(color: cinemaFontWhite),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       );
     } else if (_bookings.isEmpty) {
-      content = const Padding(
-        padding: EdgeInsets.symmetric(vertical: 20),
+      content = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
         child: Center(
           child: Text(
             'No bookings yet',
-            style: TextStyle(fontSize: 16, color: cinemaFontMuted),
+            style: TextStyle(
+              fontSize: 16,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       );
     } else {
       content = Column(
-        children: _bookings.map(_buildBookingCard).toList(),
+        children: _bookings
+            .map((Booking booking) => _buildBookingCard(context, booking))
+            .toList(),
       );
     }
 
@@ -408,7 +451,7 @@ class _MovieBasketState extends State<MovieBasket> {
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildEmptyState(),
+          _buildEmptyState(context),
           if (_confirmationMessage.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(
@@ -435,7 +478,7 @@ class _MovieBasketState extends State<MovieBasket> {
           children: [
             content,
             const SizedBox(height: 32),
-            _buildBookingsSection(),
+            _buildBookingsSection(context),
           ],
         ),
       ),

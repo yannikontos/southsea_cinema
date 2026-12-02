@@ -1,5 +1,6 @@
 import 'package:path/path.dart';
 import 'package:southsea_cinema/models/booking.dart';
+import 'package:southsea_cinema/models/booking_item.dart';
 import 'package:sqflite/sqflite.dart';
 
 class CinemaDatabase {
@@ -28,8 +29,17 @@ class CinemaDatabase {
     final String filePath = join(folder, fileName);
     final Database db = await openDatabase(
       filePath,
-      version: 1,
+      version: 2,
+      onConfigure: (Database db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
       onCreate: _createDB,
+      onUpgrade: (
+        Database db,
+        int oldVersion,
+        int newVersion,
+      ) =>
+          createTables(db, newVersion),
     );
     return db;
   }
@@ -42,6 +52,18 @@ class CinemaDatabase {
         summary TEXT NOT NULL,
         total REAL NOT NULL,
         date TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS booking_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        booking_id INTEGER NOT NULL,
+        movie_title TEXT NOT NULL,
+        screening_time TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        unit_price REAL NOT NULL,
+        line_total REAL NOT NULL,
+        FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
       )
     ''');
   }
@@ -70,8 +92,19 @@ class CinemaDatabase {
 
   Future<int> insertBooking(Booking booking) async {
     final Database db = await database;
-    final int id = await db.insert('bookings', booking.toMap());
-    return id;
+    return db.transaction((Transaction transaction) async {
+      final int bookingId = await transaction.insert(
+        'bookings',
+        booking.toMap(),
+      );
+      for (final BookingItem item in booking.items) {
+        await transaction.insert('booking_items', <String, Object?>{
+          ...item.toMap(),
+          'booking_id': bookingId,
+        });
+      }
+      return bookingId;
+    });
   }
 
   Future<List<Booking>> getAllBookings() async {
@@ -80,11 +113,35 @@ class CinemaDatabase {
       'bookings',
       orderBy: 'booking_number DESC',
     );
-    final List<Booking> bookings = [];
-    for (final Map<String, Object?> row in records) {
-      bookings.add(Booking.fromMap(row));
+    if (records.isEmpty) {
+      return <Booking>[];
     }
-    return bookings;
+
+    final List<int> bookingIds =
+        records.map((Map<String, Object?> row) => row['id'] as int).toList();
+    final String placeholders =
+        List<String>.filled(bookingIds.length, '?').join(', ');
+    final List<Map<String, Object?>> itemRecords = await db.rawQuery(
+      'SELECT * FROM booking_items '
+      'WHERE booking_id IN ($placeholders) ORDER BY id ASC',
+      bookingIds,
+    );
+    final Map<int, List<BookingItem>> itemsByBookingId =
+        <int, List<BookingItem>>{};
+    for (final Map<String, Object?> row in itemRecords) {
+      final int bookingId = row['booking_id'] as int;
+      (itemsByBookingId[bookingId] ??= <BookingItem>[]).add(
+        BookingItem.fromMap(row),
+      );
+    }
+
+    return records.map((Map<String, Object?> row) {
+      final int bookingId = row['id'] as int;
+      return Booking.fromMap(
+        row,
+        items: itemsByBookingId[bookingId] ?? const <BookingItem>[],
+      );
+    }).toList();
   }
 
   Future<int> getNextBookingNumber() async {
